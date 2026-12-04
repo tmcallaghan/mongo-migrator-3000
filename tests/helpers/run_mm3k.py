@@ -14,9 +14,27 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__fi
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 
+import pymongo  # noqa: E402
 import pymongo.database  # noqa: E402
 
 PREFIX = os.environ.get("MM3K_TEST_DB_PREFIX", "mm3ktest_")
+
+
+def _visible(name):
+    return name.startswith(PREFIX)
+
+
+# MongoClient.list_databases() (what mm3k uses)
+_original_list_databases = pymongo.MongoClient.list_databases
+
+
+def _filtered_list_databases(self, *args, **kwargs):
+    return iter([d for d in _original_list_databases(self, *args, **kwargs) if _visible(d["name"])])
+
+
+pymongo.MongoClient.list_databases = _filtered_list_databases
+
+# the raw listDatabases command, in case mm3k ever uses it again
 _original_command = pymongo.database.Database.command
 
 
@@ -24,7 +42,7 @@ def _filtered_command(self, command, *args, **kwargs):
     result = _original_command(self, command, *args, **kwargs)
     name = command if isinstance(command, str) else next(iter(command))
     if name == "listDatabases":
-        result["databases"] = [d for d in result["databases"] if d["name"].startswith(PREFIX)]
+        result["databases"] = [d for d in result["databases"] if _visible(d["name"])]
     return result
 
 

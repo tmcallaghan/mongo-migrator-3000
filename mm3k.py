@@ -15,6 +15,10 @@ from bson import encode
 import math
 
 
+# databases that are never migrated
+SYSTEM_DATABASES = ['admin','config','local','system']
+
+
 def logIt(logName, logId, message, appConfig, targetClient, verboseLog):
     logTimeStamp = dt.datetime.now(dt.timezone.utc)
     logTimeStampString = logTimeStamp.isoformat()[:-3] + 'Z'
@@ -151,8 +155,14 @@ def catalogger(appConfig,sourceClient,targetClient):
     startTime = dt.datetime.fromtimestamp(time.time(),tz=dt.timezone.utc)
     processColl.insert_one({'type':logName,'id':logId,'status':'RUNNING','startTime':startTime})
 
-    dbDict = sourceClient.admin.command("listDatabases",nameOnly=True,filter={"name":{"$nin":['admin','config','local','system']}})['databases']
-    for thisDb in dbDict:
+    # use list_databases() with no options, it is the most portable form
+    #   DocumentDB elastic clusters reject a listDatabases filter using $nin (only a string or regex is allowed for name)
+    #   MongoDB and DocumentDB elastic clusters return system databases, so they are skipped here rather than with a server-side filter
+    for thisDb in sourceClient.list_databases():
+        if thisDb['name'] in SYSTEM_DATABASES:
+            logIt(logName,logId,"*** SKIPPING system database {}".format(thisDb['name']),appConfig,targetClient,True)
+            continue
+
         if thisDb['name'] in [appConfig['mm3kDatabase']]:
             logIt(logName,logId,"*** SKIPPING mm3k state database {}".format(thisDb['name']),appConfig,targetClient,True)
             continue

@@ -1,4 +1,6 @@
 """End-to-end correctness: data on the target must match the source byte for byte."""
+import os
+
 import pytest
 from bson import Decimal128, ObjectId
 from bson.datetime_ms import DatetimeMS
@@ -92,7 +94,9 @@ def test_out_of_range_dates(src_db, tgt_db, run_mm3k):
 
 @pytest.mark.xfail(reason="#2: avgObjSize > chunk target -> docsPerChunk=0 -> ZeroDivisionError, run hangs")
 def test_docs_larger_than_chunk_target(src_db, tgt_db, run_mm3k):
-    src_db.bigdocs.insert_many([{"_id": i, "pad": "x" * (1024 * 1024)} for i in range(5)])  # 1 MiB docs
+    # 1 MiB docs of random bytes: some servers (open-source DocumentDB) report compressed sizes in collStats,
+    # so compressible padding would give an avgObjSize far below the chunk target and never hit the bug
+    src_db.bigdocs.insert_many([{"_id": i, "pad": os.urandom(1024 * 1024)} for i in range(5)])
     result = run_mm3k("--chunk-gb-target", "0.0005")  # ~0.5 MiB
     assert not result.hung, result
     assert_copied_exactly(src_db.bigdocs, tgt_db.bigdocs)
