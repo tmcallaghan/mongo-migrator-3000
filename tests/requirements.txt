@@ -1,0 +1,5 @@
+pytest>=8
+pymongo>=4.6
+# mm3k.py currently imports boto3 at module level (unused, see issue #18).
+# It can be removed from here once that import is gone.
+boto3
