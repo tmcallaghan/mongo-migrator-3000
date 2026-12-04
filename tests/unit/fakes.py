@@ -90,13 +90,10 @@ class FakeDatabase:
 
 
 class FakeAdmin:
-    def __init__(self, client):
-        self._client = client
-
-    def command(self, name, nameOnly=True, filter=None):
-        assert name == "listDatabases"
-        dbs = [{"name": n} for n in self._client.database_names]
-        return {"databases": [d for d in dbs if matches(d, filter)]}
+    def command(self, name, *args, **kwargs):
+        # mm3k must list databases with list_databases(): the listDatabases command with a
+        # $nin name filter fails on DocumentDB elastic clusters
+        raise AssertionError(f"unexpected admin command {name!r}; use list_databases()")
 
 
 class FakeClient:
@@ -104,10 +101,15 @@ class FakeClient:
         """databases: {db_name: [list_collections() entries]}"""
         self.database_names = list((databases or {}).keys())
         self._dbs = {n: FakeDatabase(n, infos) for n, infos in (databases or {}).items()}
-        self.admin = FakeAdmin(self)
+        self.admin = FakeAdmin()
 
     def __getitem__(self, name):
         return self._dbs.setdefault(name, FakeDatabase(name))
+
+    def list_databases(self, *args, **kwargs):
+        # like MongoDB: every database, system ones included, with no server-side filtering
+        assert not args and not kwargs, "list_databases() should be called without options"
+        return iter([{"name": n, "sizeOnDisk": 0, "empty": False} for n in self.database_names])
 
 
 def app_config(**overrides):

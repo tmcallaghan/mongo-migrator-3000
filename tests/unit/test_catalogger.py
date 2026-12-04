@@ -26,8 +26,25 @@ def test_system_databases_are_skipped():
     got = catalogue({"admin": [{"name": "system.users", "type": "collection"}],
                      "config": [{"name": "system.sessions", "type": "collection"}],
                      "local": [{"name": "oplog.rs", "type": "collection"}],
+                     "system": [{"name": "things", "type": "collection"}],
                      "app": [{"name": "users", "type": "collection"}]})
     assert got == [("app", "users")]
+
+
+def test_system_database_match_is_exact():
+    # only the exact names are skipped, not user databases that merely start with them
+    got = catalogue({"admin": [{"name": "system.users", "type": "collection"}],
+                     "admin_app": [{"name": "users", "type": "collection"}],
+                     "localdata": [{"name": "users", "type": "collection"}],
+                     "configs": [{"name": "users", "type": "collection"}]})
+    assert got == [("admin_app", "users"), ("configs", "users"), ("localdata", "users")]
+
+
+def test_all_user_databases_are_catalogued():
+    got = catalogue({"db1": [{"name": "a", "type": "collection"}],
+                     "db2": [{"name": "b", "type": "collection"}, {"name": "c", "type": "collection"}],
+                     "db3": [{"name": "d", "type": "collection"}]})
+    assert got == [("db1", "a"), ("db2", "b"), ("db2", "c"), ("db3", "d")]
 
 
 @pytest.mark.xfail(reason="#3: system.* collections are catalogued")

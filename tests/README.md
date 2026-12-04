@@ -48,7 +48,9 @@ For DocumentDB, use your cluster URIs (for example `mongodb://user:pass@my-src.c
 
 ### Is it safe on a shared cluster?
 
-Yes. The tests only create and drop databases whose names start with `mm3ktest_`, and they use `mm3ktest_state` as mm3k's state database (`--mm3k-database`). Nothing else on either cluster is read, written or dropped. mm3k itself has no namespace filter yet (#26), so the tests start it through `helpers/run_mm3k.py`. That wrapper runs `mm3k.py` unchanged, but hides every database that doesn't start with the prefix.
+Yes. The tests only create and drop databases whose names start with `mm3ktest_`, and they use `mm3ktest_state` as mm3k's state database (`--mm3k-database`). Nothing else on either cluster is written or dropped. mm3k itself has no namespace filter yet (#26), so the tests start it through `helpers/run_mm3k.py`. That wrapper runs `mm3k.py` unchanged, but hides every database that doesn't start with the prefix (from both `list_databases()` and the `listDatabases` command).
+
+One exception reads more than the test databases: `integration/test_catalogger.py` calls mm3k's catalogger directly, without the wrapper, to check that listing databases works on the real server and that system databases are skipped. It lists every database on the source and the collections in each (names only, no documents) and writes the results only to `mm3ktest_state` on the target.
 
 ### Optional settings
 
