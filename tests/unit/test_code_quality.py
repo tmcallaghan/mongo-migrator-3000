@@ -40,7 +40,6 @@ def test_no_bare_except():
     assert bare == []
 
 
-@pytest.mark.xfail(reason="#25: help text typos")
 def test_help_text():
     out = subprocess.run([sys.executable, MM3K, "--help"], capture_output=True, text=True, check=True).stdout
     flat = " ".join(out.split())

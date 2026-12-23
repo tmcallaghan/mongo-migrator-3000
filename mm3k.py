@@ -678,11 +678,11 @@ def main():
     parser.add_argument('--source-uri',required=True,type=str,help='Source URI')
     parser.add_argument('--target-uri',required=True,type=str,help='Target URI')
     parser.add_argument('--verbose',required=False,action='store_true',help='Enable verbose logging')
-    parser.add_argument('--chunk-gb-target',required=False,default=0.5,type=float,help='Target/maximum size for each full load chunk in gigabytes')
-    parser.add_argument('--mm3k-database',required=False,type=str,default='mm3k-state',help='Source URI')
+    parser.add_argument('--chunk-gb-target',required=False,default=0.5,type=float,help='Approximate target size for each full-load segment in GB')
+    parser.add_argument('--mm3k-database',required=False,type=str,default='mm3k-state',help='Database on the target used to store mm3k state')
 
     parser.add_argument('--num-segmenters',required=False,type=int,default=10,help='Maximum number of concurrent segmenters')
-    parser.add_argument('--num-loaders',required=False,type=int,default=30,help='Maxiumum number of concurrent loadersd')
+    parser.add_argument('--num-loaders',required=False,type=int,default=30,help='Maximum number of concurrent loaders')
                         
     #parser.add_argument('--source-namespace',required=True,type=str,help='Source Namespace as <database>.<collection>')
     #parser.add_argument('--target-namespace',required=False,type=str,help='Target Namespace as <database>.<collection>, defaults to --source-namespace')
