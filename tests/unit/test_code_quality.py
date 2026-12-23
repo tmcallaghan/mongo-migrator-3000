@@ -44,5 +44,9 @@ def test_help_text():
     out = subprocess.run([sys.executable, MM3K, "--help"], capture_output=True, text=True, check=True).stdout
     flat = " ".join(out.split())
     assert "loadersd" not in flat and "Maxiumum" not in flat
-    mm3k_db_help = flat.split("--mm3k-database MM3K_DATABASE", 1)[1].split("--", 1)[0]
+    # each option appears in the usage line first; rsplit takes its entry in the options list
+    mm3k_db_help = flat.rsplit("--mm3k-database MM3K_DATABASE", 1)[1].split("--", 1)[0]
     assert "Source URI" not in mm3k_db_help
+    # segmenters don't enforce a maximum segment size, so the help mustn't claim one
+    chunk_help = flat.rsplit("--chunk-gb-target CHUNK_GB_TARGET", 1)[1].split("--", 1)[0]
+    assert "maximum" not in chunk_help.lower()
