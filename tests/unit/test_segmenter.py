@@ -107,3 +107,35 @@ def test_math_segments_objectid_increment_is_exact():
     expected_inc = (int(str(hi), 16) - int(str(lo), 16)) // n_calculated
     first = segments[0]
     assert int(str(first["maxId"]), 16) - int(str(first["minId"]), 16) == expected_inc
+
+
+def test_segment_load_order_is_van_der_corput():
+    assert [mm3k.segmentLoadOrder(n) for n in range(1, 8)] == [0.5, 0.25, 0.75, 0.125, 0.625, 0.375, 0.875]
+
+
+def test_segment_load_order_values_are_unique():
+    orders = [mm3k.segmentLoadOrder(n) for n in range(1, 10001)]
+    assert len(set(orders)) == len(orders)
+    assert all(0 < o < 1 for o in orders)
+
+
+def test_load_order_spreads_claims_across_the_keyspace():
+    # loaders claim in ascending loadOrder; the first 4 claims out of 16 segments should be
+    # a quarter of the keyspace apart, not 4 adjacent segments
+    claimed = sorted(range(1, 17), key=mm3k.segmentLoadOrder)[:4]
+    assert sorted(claimed) == [4, 8, 12, 16]
+
+
+def test_old_school_segments_have_load_order():
+    _, segments = run_old_school(list(range(1000)), 100)
+    assert len(segments) > 1
+    for s in segments:
+        assert s["loadOrder"] == mm3k.segmentLoadOrder(s["segment"])
+
+
+@pytest.mark.parametrize("chunk_gb", [1, 100000])  # many segments, and a single segment
+def test_math_segments_have_load_order(chunk_gb):
+    meta = collection_meta(list(range(1, 10001)), 1000, avg_obj_size=1024 ** 2)
+    _, segments = run_maths(meta, chunk_gb=chunk_gb)
+    for s in segments:
+        assert s["loadOrder"] == mm3k.segmentLoadOrder(s["segment"])

@@ -19,6 +19,20 @@ import math
 SYSTEM_DATABASES = ['admin','config','local','system']
 
 
+def segmentLoadOrder(segmentNumber):
+    # van der Corput sequence (base 2): reverse the bits of segmentNumber after the binary point.
+    # segments 1,2,3,4,5,... get 0.5,0.25,0.75,0.125,0.625,...
+    # loaders claim segments in ascending loadOrder, so concurrent loaders work on segments
+    # spread across the keyspace instead of adjacent _id ranges
+    loadOrder = 0.0
+    denominator = 1
+    while segmentNumber > 0:
+        denominator *= 2
+        segmentNumber, remainder = divmod(segmentNumber, 2)
+        loadOrder += remainder / denominator
+    return loadOrder
+
+
 def logIt(logName, logId, message, appConfig, targetClient, verboseLog):
     logTimeStamp = dt.datetime.now(dt.timezone.utc)
     logTimeStampString = logTimeStamp.isoformat()[:-3] + 'Z'
@@ -393,17 +407,17 @@ def segmentCollectionOldSchool(appConfig,thisCollection,sourceClient,targetDb,th
             # create final segment
             if numBoundaries == 0:
                 # single segment collection
-                result = targetColl.insert_one({'database':sourceDb,'collection':sourceColl,'segment':1,'minId':minId,'maxId':maxId,'segmentStartTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentEndTime':dt.datetime.fromtimestamp(endTime,tz=dt.timezone.utc),'segmentSeconds':numSeconds,'status':'SEGMENTED','avgObjSize':avgObjSize})
+                result = targetColl.insert_one({'database':sourceDb,'collection':sourceColl,'segment':1,'loadOrder':segmentLoadOrder(1),'minId':minId,'maxId':maxId,'segmentStartTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentEndTime':dt.datetime.fromtimestamp(endTime,tz=dt.timezone.utc),'segmentSeconds':numSeconds,'status':'SEGMENTED','avgObjSize':avgObjSize})
             else:
                 # multiple segment collection
-                result = targetColl.insert_one({'database':sourceDb,'collection':sourceColl,'segment':numBoundaries+1,'minId':priorId,'maxId':maxId,'segmentStartTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentEndTime':dt.datetime.fromtimestamp(endTime,tz=dt.timezone.utc),'segmentSeconds':numSeconds,'status':'SEGMENTED','avgObjSize':avgObjSize})
+                result = targetColl.insert_one({'database':sourceDb,'collection':sourceColl,'segment':numBoundaries+1,'loadOrder':segmentLoadOrder(numBoundaries+1),'minId':priorId,'maxId':maxId,'segmentStartTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentEndTime':dt.datetime.fromtimestamp(endTime,tz=dt.timezone.utc),'segmentSeconds':numSeconds,'status':'SEGMENTED','avgObjSize':avgObjSize})
 
             result = statusColl.update_one({'_id':1},{'$inc':{'totalSegments':1}})
             allDone = True
             continue
         else:
             # create segment
-            result = targetColl.insert_one({'database':sourceDb,'collection':sourceColl,'segment':numBoundaries+1,'minId':priorId,'maxId':currentId,'segmentStartTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentEndTime':dt.datetime.fromtimestamp(endTime,tz=dt.timezone.utc),'segmentSeconds':numSeconds,'status':'SEGMENTED','avgObjSize':avgObjSize})
+            result = targetColl.insert_one({'database':sourceDb,'collection':sourceColl,'segment':numBoundaries+1,'loadOrder':segmentLoadOrder(numBoundaries+1),'minId':priorId,'maxId':currentId,'segmentStartTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentEndTime':dt.datetime.fromtimestamp(endTime,tz=dt.timezone.utc),'segmentSeconds':numSeconds,'status':'SEGMENTED','avgObjSize':avgObjSize})
             result = statusColl.update_one({'_id':1},{'$inc':{'totalSegments':1}})
 
         priorId = currentId
@@ -454,7 +468,7 @@ def segmentCollectionUsingMaths(appConfig,thisCollection,sourceClient,targetDb,t
     startTime = time.time()
 
     if numCalculatedSegments == 1:
-        result = targetColl.insert_one({'database':sourceDb,'collection':sourceColl,'segment':1,'minId':minId,'maxId':maxId,'segmentStartTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentEndTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentSeconds':0,'status':'SEGMENTED','avgObjSize':avgObjSize})
+        result = targetColl.insert_one({'database':sourceDb,'collection':sourceColl,'segment':1,'loadOrder':segmentLoadOrder(1),'minId':minId,'maxId':maxId,'segmentStartTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentEndTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentSeconds':0,'status':'SEGMENTED','avgObjSize':avgObjSize})
     else:
         # calculate the segments
         if thisCollection['minIdType'] == 'objectId':
@@ -472,9 +486,9 @@ def segmentCollectionUsingMaths(appConfig,thisCollection,sourceClient,targetDb,t
 
         for loop in range(numCalculatedSegments):
             if thisCollection['minIdType'] == 'objectId':
-                result = targetColl.insert_one({'database':sourceDb,'collection':sourceColl,'segment':loop+1,'minId':ObjectId(hex(intPriorId)[2:].zfill(24)),'maxId':ObjectId(hex(intPriorId+idDiffInc)[2:].zfill(24)),'segmentStartTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentEndTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentSeconds':0,'status':'SEGMENTED','avgObjSize':avgObjSize})
+                result = targetColl.insert_one({'database':sourceDb,'collection':sourceColl,'segment':loop+1,'loadOrder':segmentLoadOrder(loop+1),'minId':ObjectId(hex(intPriorId)[2:].zfill(24)),'maxId':ObjectId(hex(intPriorId+idDiffInc)[2:].zfill(24)),'segmentStartTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentEndTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentSeconds':0,'status':'SEGMENTED','avgObjSize':avgObjSize})
             else:
-                result = targetColl.insert_one({'database':sourceDb,'collection':sourceColl,'segment':loop+1,'minId':intPriorId,'maxId':intPriorId+idDiffInc,'segmentStartTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentEndTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentSeconds':0,'status':'SEGMENTED','avgObjSize':avgObjSize})
+                result = targetColl.insert_one({'database':sourceDb,'collection':sourceColl,'segment':loop+1,'loadOrder':segmentLoadOrder(loop+1),'minId':intPriorId,'maxId':intPriorId+idDiffInc,'segmentStartTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentEndTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentSeconds':0,'status':'SEGMENTED','avgObjSize':avgObjSize})
 
             intPriorId += idDiffInc
 
@@ -483,9 +497,9 @@ def segmentCollectionUsingMaths(appConfig,thisCollection,sourceClient,targetDb,t
             numCalculatedSegments += 1
 
             if thisCollection['minIdType'] == 'objectId':
-                result = targetColl.insert_one({'database':sourceDb,'collection':sourceColl,'segment':numCalculatedSegments,'minId':ObjectId(hex(intPriorId)[2:].zfill(24)),'maxId':maxId,'segmentStartTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentEndTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentSeconds':0,'status':'SEGMENTED','avgObjSize':avgObjSize})
+                result = targetColl.insert_one({'database':sourceDb,'collection':sourceColl,'segment':numCalculatedSegments,'loadOrder':segmentLoadOrder(numCalculatedSegments),'minId':ObjectId(hex(intPriorId)[2:].zfill(24)),'maxId':maxId,'segmentStartTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentEndTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentSeconds':0,'status':'SEGMENTED','avgObjSize':avgObjSize})
             else:
-                result = targetColl.insert_one({'database':sourceDb,'collection':sourceColl,'segment':numCalculatedSegments,'minId':intPriorId,'maxId':maxId,'segmentStartTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentEndTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentSeconds':0,'status':'SEGMENTED','avgObjSize':avgObjSize})
+                result = targetColl.insert_one({'database':sourceDb,'collection':sourceColl,'segment':numCalculatedSegments,'loadOrder':segmentLoadOrder(numCalculatedSegments),'minId':intPriorId,'maxId':maxId,'segmentStartTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentEndTime':dt.datetime.fromtimestamp(startTime,tz=dt.timezone.utc),'segmentSeconds':0,'status':'SEGMENTED','avgObjSize':avgObjSize})
 
     result = statusColl.update_one({'_id':1},{'$inc':{'totalSegments':numCalculatedSegments}})
 
@@ -528,7 +542,7 @@ def loader(processNum, appConfig):
 
     # loop through inspected collections
     while not allDone:
-        thisSegment = targetCollSegments.find_one_and_update({'status':'SEGMENTED'},{'$set':{'status':'LOADING'}})
+        thisSegment = targetCollSegments.find_one_and_update({'status':'SEGMENTED'},{'$set':{'status':'LOADING'}},sort=[('loadOrder',pymongo.ASCENDING)])
         startTime = time.time()
         if thisSegment == None:
             # check if any remaining segments needing loading or if any segmenters are still running
@@ -721,6 +735,9 @@ def main():
 
     sourceClient = pymongo.MongoClient(host=appConfig['sourceUri'])
     targetClient = pymongo.MongoClient(host=appConfig['targetUri'])
+
+    # supports the loaders' claim query (status filter, loadOrder sort)
+    targetClient[appConfig['mm3kDatabase']]['segments'].create_index([('status',pymongo.ASCENDING),('loadOrder',pymongo.ASCENDING)])
 
     mp.set_start_method('spawn')
     #q = mp.Manager().Queue()
